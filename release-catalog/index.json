@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-19T16:46:19.2596276Z",
+  "updatedAt": "2026-12-14T18:21:23.5171024Z",
   "artifacts": [
     {
       "kind": "tool",
@@ -590,6 +590,25 @@
               "fileName": "tool-file_reader_0.2.1_windows-x64.zip",
               "sizeBytes": 2836286,
               "sha256": "56f3aaa0d159ddcfafd0e5a82302cf90a5543f53348aabc3ef9d831872b90a67"
+            }
+          ]
+        },
+        {
+          "version": "0.3.0",
+          "publishedAt": "2026-12-14T18:21:22.7427631Z",
+          "sourceRevision": "ad9512820ac193a16093c1496c04b578fd55b380",
+          "compatibility": {
+            "minimumVersion": "0.1.0",
+            "maximumVersionExclusive": "0.2.0"
+          },
+          "releaseNotes": "## 0.3.0 - 2026-12-15\n\n- 搜索性能优化：并行遍历目录与扫描文件；常规文件免除重复路径解析与无用 SHA-256；8KB 头部探针提前跳过二进制文件；零拷贝按行正则匹配；通配匹配消除指数回溯。\n- 默认忽略构建与依赖重目录及 .gitignore 规则，并新增 includeIgnored 显式强扫开关。\n- 新增可配置搜索时间上限 searchTimeoutMs（默认 3 分钟）与单次 timeoutMs 参数，超时优雅停止并返回已命中结果及保护提示。",
+          "packages": [
+            {
+              "platform": "windows-x64",
+              "releaseTag": "file_reader/v0.3.0",
+              "fileName": "tool-file_reader_0.3.0_windows-x64.zip",
+              "sizeBytes": 3577009,
+              "sha256": "8f8f4d5be32b78dfb44dd43504c44449a725697f4ac453caf10dde91951c5b0e"
             }
           ]
         }
