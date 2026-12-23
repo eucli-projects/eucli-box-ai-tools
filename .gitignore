@@ -1,0 +1,30 @@
+# Local development runtime & build workspace
+.dev-workspace/
+dist/
+build/
+**/target/
+
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Runtime data & locks
+**/data.lock
+
+# Logs
+*.log
+
+# Environment & local overrides
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+
+# Editors & worktrees
+.idea/
+.vscode/
+.worktrees/
+.backup/

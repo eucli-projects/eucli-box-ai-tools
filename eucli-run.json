@@ -1,0 +1,9 @@
+{
+  "$comment": "eucli-box-ai-tools 动作清单（eucli-run.json），默认工作目录为仓库根目录。",
+  "actions": {
+    "test": "go test ./tools/...",
+    "build-analyzer": "tools\\shell_command\\analyzer\\build.cmd",
+    "test-analyzer": "cargo test --manifest-path tools/shell_command/analyzer/Cargo.toml --target-dir .dev-workspace/ca-target",
+    "verify-unit": "cmd /d /c \"tools\\shell_command\\analyzer\\build.cmd && go test ./tools/... && cargo test --manifest-path tools/shell_command/analyzer/Cargo.toml --target-dir .dev-workspace/ca-target\""
+  }
+}

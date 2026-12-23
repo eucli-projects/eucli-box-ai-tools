@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "defaultRequestTimeoutMs": 30000,
+    "maxOutputChars": 30000
+  }
+}
