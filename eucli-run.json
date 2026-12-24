@@ -4,6 +4,7 @@
     "test": "go test ./tools/...",
     "build-analyzer": "tools\\shell_command\\analyzer\\build.cmd",
     "test-analyzer": "cargo test --manifest-path tools/shell_command/analyzer/Cargo.toml --target-dir .dev-workspace/ca-target",
+    "doc-check": "edm check --strict .",
     "verify-unit": "cmd /d /c \"tools\\shell_command\\analyzer\\build.cmd && go test ./tools/... && cargo test --manifest-path tools/shell_command/analyzer/Cargo.toml --target-dir .dev-workspace/ca-target\""
   }
 }
