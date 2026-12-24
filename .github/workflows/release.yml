@@ -71,7 +71,7 @@ jobs:
     needs: test
     permissions:
       contents: write
-    uses: noelle-silva/release-workflows/.github/workflows/release-box-artifact.yml@main
+    uses: eucli-projects/release-workflows/.github/workflows/release-box-artifact.yml@main
     with:
       kind: tool
       artifact_id: ${{ inputs.artifact_id }}

@@ -7,9 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
-const RELEASE_REPO = 'noelle-silva/eucli-box-ai-tools';
+const RELEASE_REPO = 'eucli-projects/eucli-box-ai-tools';
 const RELEASE_REPO_URL = `https://github.com/${RELEASE_REPO}`;
-const INDEX_REPO = 'noelle-silva/eucli-box-series-release';
+const INDEX_REPO = 'eucli-projects/eucli-box-series-release';
 const INDEX_REPO_URL = `https://github.com/${INDEX_REPO}`;
 const INDEX_BRANCH = 'main';
 const INDEX_FILE = 'release-catalog/index.json';
