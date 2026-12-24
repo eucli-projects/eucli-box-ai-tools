@@ -1,4 +1,4 @@
-> 归属：[AI 工具区](../README.md) · [命令提供方](providers/README.md)
+> 归属：[AI 工具区](../README.md) · [命令分析器](analyzer/README.md) · [命令提供方](providers/README.md)
 
 # shell_command
 
@@ -79,7 +79,7 @@ node .dev-tools/prepare-tool-assets.mjs --id shell_command --out-dir <tmp-overla
 
 命令会在 `<tmp-overlay>` 下直接生成与最终运行包一致的目录结构：`<tmp-overlay>/providers/{git-bash,powershell,nushell}` 与 `<tmp-overlay>/analyzer/command-analyzer.exe`。资产入口声明来自 `toolpack.json`，上游来源、精确体积与 SHA-256 校验声明位于 `.dev-tools/recipes.json`。
 
-命令分析器（`command-analyzer-root`）是工具包的必需组件，缺失时打包直接失败。本地单元测试调试时，也可直接通过 `tools/shell_command/analyzer/build.cmd`（Windows）或 `tools/shell_command/analyzer/build.sh`（Linux）或 `eucli-run run eucli-box-ai-tools verify-unit` 构建开发态分析器。分析器源码与构建细节见 `tools/shell_command/analyzer/`。
+命令分析器（`command-analyzer-root`）是工具包的必需组件，缺失时打包直接失败。本地单元测试调试时，也可直接通过 `tools/shell_command/analyzer/build.cmd`（Windows）或 `tools/shell_command/analyzer/build.sh`（Linux）或 `eucli-run run eucli-box-ai-tools verify-unit` 构建开发态分析器。分析器源码与构建细节见 [命令分析器](analyzer/README.md)。
 
 打包器只会启用真实打包进运行包的 Provider。
 
