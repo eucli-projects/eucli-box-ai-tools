@@ -21,14 +21,6 @@
 | [web_search](web_search/README.md) | 统一网络搜索工具（支持 Tavily、AnySearch 与知乎搜索） | 修改或排查网络搜索工具时 |
 | [_tool_template](_tool_template/README.md) | 新 AI 工具公共底座模板（配合 `eucli-tool-scaffold`） | 新建 AI 工具或升级工具公共底座时 |
 
-## 构建与本地铺货
+## 构建与发布
 
-进入任意工具目录执行一条命令，即可按该目录的 `tool.json` 构建成品并铺入本地开发货架（`.dev-workspace/.dev-tools-runtime/eucli-store-sync/output/ai-tools`）：
-
-```powershell
-cd tools/file_reader
-go run devtools/build
-go run devtools/build -version 0.2.0.9   # 显式固定四段开发版本
-```
-
-底层构建入口见 [.dev-tools/build/README.md](../.dev-tools/build/README.md) 与 [.dev-tools/eucli-store-sync/README.md](../.dev-tools/eucli-store-sync/README.md)。
+AI 工具的测试、云端默认发布（`.github/workflows/release.yml`）与可选本地发布（`eucli-projects/release-workflows`）统一见 [仓库总入口](../README.md)。
