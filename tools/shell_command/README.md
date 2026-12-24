@@ -67,25 +67,23 @@ data/tool-bodies/shell_command/
 
 `data/tool-bodies/shell_command` 是 e-b 运行时读取的工具本体产物；用户设置和运行资料保存在独立的 `data/tool-data/shell_command` 中。
 
-## 构建方式
+## 构建与资产准备
 
-使用仓库级工具包构建器构建：
+默认正式发布直接通过 GitHub Actions 工作流 `.github/workflows/release.yml` 完成：工作流在构建前自动调用 `.dev-tools/prepare-tool-assets.mjs`，依据 `toolpack.json` 与 `.dev-tools/recipes.json` 校验下载、组装并实测全部随包 Provider，同时现场构建命令分析器并打包发布。
 
-```cmd
-scripts\build-tools.cmd -tool shell_command ^
-  -asset-root git-bash-root=D:\git\Git ^
-  -asset-root powershell-root=E:\TOOOOOLSbox\powershell\7 ^
-  -asset-root nushell-root=E:\TOOOOOLSbox\nushell\0.113.1 ^
-  -asset-root command-analyzer-root=<只含 command-analyzer.exe 的目录>
+本地需要预先组装随包 Provider 资产时，执行：
+
+```powershell
+node .dev-tools/prepare-tool-assets.mjs --id shell_command --out-dir <tmp-providers>
 ```
 
-资产入口名称来自 `toolpack.json`。
+资产入口名称来自 `toolpack.json`，上游来源、精确体积与 SHA-256 校验声明位于 `.dev-tools/recipes.json`。
 
-命令分析器（`command-analyzer-root`）是工具包的必需组件，缺失时打包直接失败。分析器由 `tools/shell_command/analyzer/build.cmd`（Windows）或 `tools/shell_command/analyzer/build.sh`（Linux）构建（Rust）；正式发布链由资产准备系统现场构建并随包，手工打包时须提供一个只含 `command-analyzer`（Windows 为 `command-analyzer.exe`）的目录。分析器源码与构建细节见 `tools/shell_command/analyzer/`。
+命令分析器（`command-analyzer-root`）是工具包的必需组件，缺失时打包直接失败。分析器由 `tools/shell_command/analyzer/build.cmd`（Windows）或 `tools/shell_command/analyzer/build.sh`（Linux）构建（Rust）；正式发布链会自动构建并随包，本地验证也可运行 `eucli-run run eucli-box-ai-tools verify-unit`。分析器源码与构建细节见 `tools/shell_command/analyzer/`。
 
-构建器只会启用真实打包进运行包的 Provider。
+打包器只会启用真实打包进运行包的 Provider。
 
-如果某个 Provider 的随包可执行文件不存在，构建器会在生成运行时配置时把它标记为不可用，或者在默认 Provider 缺失时直接失败。
+如果某个 Provider 的随包可执行文件不存在，打包器会在生成运行时配置时把它标记为不可用，或者在默认 Provider 缺失时直接失败。
 
 ## Provider
 

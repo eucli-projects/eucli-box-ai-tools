@@ -2,9 +2,9 @@
 
 # shell_command Provider Assets
 
-Provider binaries are not source code. Put bundled provider assets here before running the tool build command.
+Provider binaries are not committed to Git. Bundled providers are assembled from verified upstream archives declared in `.dev-tools/recipes.json` and referenced by `tools/shell_command/toolpack.json`.
 
-Expected Windows paths after build:
+Expected Windows paths inside the assembled release package:
 
 - `providers/git-bash/bin/bash.exe`
 - `providers/powershell/pwsh.exe`
@@ -12,14 +12,16 @@ Expected Windows paths after build:
 
 The tool does not fall back to host-installed shells when a bundled provider is missing.
 
-Build-time asset roots:
+## Cloud Release (Default)
 
-- `-asset-root git-bash-root=<path-to-git-for-windows-root>` copies a root that contains `bin/bash.exe` into `providers/git-bash`.
-- `-asset-root powershell-root=<path-to-powershell-root>` copies a root that contains `pwsh.exe` into `providers/powershell`.
-- `-asset-root nushell-root=<path-to-nushell-root>` copies a root that contains `nu.exe` into `providers/nushell`.
+`.github/workflows/release.yml` passes `prepare_assets_script: '.dev-tools/prepare-tool-assets.mjs'` to the unified release workflow, which automatically downloads, verifies (size + SHA-256), extracts, probes, and bundles all declared `providers/*` roots.
 
-Example:
+## Local Asset Preparation
 
-```cmd
-scripts\build-tools.cmd -tool shell_command -asset-root git-bash-root=D:\git\Git -asset-root powershell-root=E:\TOOOOOLSbox\powershell\7 -asset-root nushell-root=E:\TOOOOOLSbox\nushell\0.113.1
+To assemble and verify all bundled providers locally into an output directory:
+
+```powershell
+node .dev-tools/prepare-tool-assets.mjs --id shell_command --out-dir <tmp-providers>
 ```
+
+The script reads `tools/shell_command/toolpack.json` and `.dev-tools/recipes.json`, writes `THIRD_PARTY_NOTICES.md` into each provider directory, verifies `requiredFiles`, and runs isolated runtime probes before publishing `<tmp-providers>/git-bash`, `<tmp-providers>/powershell`, and `<tmp-providers>/nushell`.
