@@ -565,7 +565,25 @@ function verifyZipArchive(zipPath, requiredEntries) {
   };
 }
 
-function buildVersionEntryTemplate(ctx, gitState) {
+function normalizeIndexCapabilities(rawCapabilities) {
+  if (!Array.isArray(rawCapabilities)) {
+    return [];
+  }
+  return rawCapabilities.map((item) => {
+    const cap = {
+      id: String(item?.id ?? '').trim(),
+      access: String(item?.access ?? '').trim(),
+      name: String(item?.name ?? '').trim(),
+    };
+    const description = String(item?.description ?? '').trim();
+    if (description) {
+      cap.description = description;
+    }
+    return cap;
+  });
+}
+
+export function buildVersionEntryTemplate(ctx, gitState) {
   const entry = {
     version: '{{version}}',
     publishedAt: '{{generatedAt}}',
@@ -577,6 +595,7 @@ function buildVersionEntryTemplate(ctx, gitState) {
   if (ctx.toolDef.eucliBoxCompatibility) {
     entry.compatibility = ctx.toolDef.eucliBoxCompatibility;
   }
+  entry.capabilities = normalizeIndexCapabilities(ctx.toolDef.capabilities);
   entry.releaseNotes = ctx.releaseNotes;
   entry.releaseUrl = '{{releaseUrl}}';
   entry.packages = [
@@ -709,9 +728,12 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`ERROR: ${err.message}`);
-  process.exit(1);
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`ERROR: ${err.message}`);
+    process.exit(1);
+  }
 }
