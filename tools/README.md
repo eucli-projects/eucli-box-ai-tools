@@ -23,4 +23,4 @@
 
 ## 构建与发布
 
-AI 工具的测试、云端默认发布（`.github/workflows/release.yml`）与可选本地发布（`eucli-projects/release-workflows`）统一见 [仓库总入口](../README.md)。
+AI 工具的测试、云端默认发布（`.github/workflows/release.yml`）与可选本地发布（`eucli-projects/eucli-box-release-workflows`）统一见 [仓库总入口](../README.md)。

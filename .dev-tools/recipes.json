@@ -14,8 +14,7 @@
       "repositoryPath": "tools/shell_command/analyzer",
       "requiredFiles": [
         {
-          "path": "command-analyzer.exe",
-          "size": 4090368
+          "path": "command-analyzer.exe"
         }
       ]
     },
