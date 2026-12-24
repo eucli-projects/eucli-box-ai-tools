@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ci/**'
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust command-analyzer
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            tools/shell_command/analyzer -> ../../../.dev-workspace/ca-target
+
+      - name: Build shell_command analyzer (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tools/shell_command/analyzer/build.sh
+
+      - name: Build shell_command analyzer (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: tools\shell_command\analyzer\build.cmd
+
+      - name: Run Rust command-analyzer tests
+        shell: bash
+        run: cargo test --locked --manifest-path tools/shell_command/analyzer/Cargo.toml --target-dir .dev-workspace/ca-target
+
+      - name: Run Go vet
+        shell: bash
+        run: go vet ./tools/...
+
+      - name: Run Go tests
+        shell: bash
+        run: go test -count=1 ./tools/...
+
+      - name: Build Go tools
+        shell: bash
+        run: go build ./tools/...
+
+      - name: Run dev-tools asset script tests
+        shell: bash
+        run: node --test .dev-tools/prepare-tool-assets.test.mjs
