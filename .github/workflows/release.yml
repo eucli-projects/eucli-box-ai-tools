@@ -1,0 +1,81 @@
+name: Release AI Tool
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: 'AI tool ID under tools/<id>'
+        type: choice
+        required: true
+        options:
+          - ai-image
+          - context7
+          - everything
+          - file_editor
+          - file_reader
+          - image_reader
+          - session_image
+          - shell_command
+          - subagent
+          - web_fetch
+          - web_search
+      dry_run:
+        description: 'Build, verify, and preview index without mutating GitHub'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Overwrite existing release assets and same-version index snapshot'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.artifact_id }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test (${{ inputs.artifact_id }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Rust toolchain (shell_command analyzer only)
+        if: inputs.artifact_id == 'shell_command'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build command-analyzer for shell_command tests
+        if: inputs.artifact_id == 'shell_command'
+        shell: cmd
+        run: tools\shell_command\analyzer\build.cmd
+
+      - name: Run Go tests
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: go test -count=1 "./tools/${ARTIFACT_ID}/..."
+
+  release:
+    name: Release (${{ inputs.artifact_id }})
+    needs: test
+    permissions:
+      contents: write
+    uses: noelle-silva/release-workflows/.github/workflows/release-box-artifact.yml@main
+    with:
+      kind: tool
+      artifact_id: ${{ inputs.artifact_id }}
+      dry_run: ${{ inputs.dry_run }}
+      force: ${{ inputs.force }}
+    secrets:
+      INDEX_REPO_TOKEN: ${{ secrets.INDEX_REPO_TOKEN }}
