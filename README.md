@@ -4,7 +4,7 @@
 
 ## 场景速查
 
-- **改动全量验证**：运行 `eucli-run run eucli-box-ai-tools verify-unit`（构建 `command-analyzer` 并执行全部 Go 工具单测与 Rust 分析器单测）；改动发布资产脚本时另跑 `node --test .dev-tools/prepare-tool-assets.test.mjs`。
+- **改动全量验证**：运行 `eucli-run run eucli-box-ai-tools verify-unit`（构建 `command-analyzer` 并执行全部 Go 工具单测与 Rust 分析器单测）；文档与目录门禁运行 `eucli-run run eucli-box-ai-tools doc-check`（`edm check --strict .`，对应云端 `.github/workflows/doc-check.yml`）；改动发布资产脚本时另跑 `node --test .dev-tools/prepare-tool-assets.test.mjs`。
 - **准备 `shell_command` 随包资产**：用 [发布资产工具](.dev-tools/README.md) 的 `prepare-tool-assets.mjs` 一键组装并探活随包 Provider 与命令分析器，不手拼产物。
 - **新建或发布 AI 工具**：新工具复用 [`_tool_template`](tools/_tool_template/README.md) 公共底座；发布统一触发 `.github/workflows/release.yml`（预演加 `-f dry_run=true`）。
 
@@ -40,6 +40,9 @@
 ```powershell
 # 准备 shell_command 命令分析器并运行全部单元测试
 eucli-run run eucli-box-ai-tools verify-unit
+
+# 执行文档 1-hop 结构与锚点严格体检（对应云端 Doc Check 门禁）
+eucli-run run eucli-box-ai-tools doc-check
 
 # 仅运行 Go 工具测试（需先完成 command-analyzer 构建）
 go test ./tools/...
