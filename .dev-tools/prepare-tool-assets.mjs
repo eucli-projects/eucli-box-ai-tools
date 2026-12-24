@@ -9,9 +9,13 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_DIR = path.resolve(SCRIPT_DIR, '..');
 const PROVIDERS_TARGET_PREFIX = 'providers/';
+const ANALYZER_TARGET = 'analyzer';
+const DEFAULT_ANALYZER_BINARY = 'command-analyzer.exe';
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const PROBE_TIMEOUT_MS = 60_000;
 const EXTRACT_TIMEOUT_MS = 5 * 60_000;
+const BUILD_TIMEOUT_MS = 10 * 60_000;
+const VALID_ANALYZER_CLASSIFICATIONS = new Set(['safe', 'dangerous', 'unknown']);
 
 function assertSafeSingleSegment(value, label) {
   if (typeof value !== 'string' || value.length === 0) {
@@ -20,6 +24,22 @@ function assertSafeSingleSegment(value, label) {
   if (value === '.' || value === '..' || value.includes('/') || value.includes('\\') || value.includes('\0')) {
     throw new Error(`Invalid ${label}: "${value}"`);
   }
+}
+
+function normalizeSafeRelativeTarget(rawTarget, label) {
+  if (typeof rawTarget !== 'string' || rawTarget.trim().length === 0) {
+    throw new Error(`Invalid ${label}: must be a non-empty relative path`);
+  }
+  const trimmed = rawTarget.trim();
+  if (trimmed.includes('\\') || trimmed.includes('\0') || /^[a-zA-Z]:/.test(trimmed) || trimmed.startsWith('/')) {
+    throw new Error(`Invalid ${label}: "${rawTarget}"`);
+  }
+  const normalized = trimmed.replace(/\/+$/, '');
+  const segments = normalized.split('/');
+  for (const segment of segments) {
+    assertSafeSingleSegment(segment, `${label} segment`);
+  }
+  return segments.join('/');
 }
 
 function resolveSafeSubpath(rootDir, relativePath, label) {
@@ -110,7 +130,7 @@ export function parseArgs(argv) {
   return options;
 }
 
-export async function loadProviderAssetPlan({
+export async function loadToolAssetPlan({
   repoDir = DEFAULT_REPO_DIR,
   toolId,
   recipesPath = path.join(repoDir, '.dev-tools', 'recipes.json'),
@@ -130,29 +150,78 @@ export async function loadProviderAssetPlan({
 
   const toolpack = JSON.parse(toolpackRaw);
   const assetRoots = Array.isArray(toolpack.assetRoots) ? toolpack.assetRoots : [];
-  const providerRoots = assetRoots.filter(
-    (root) => typeof root?.target === 'string' && root.target.startsWith(PROVIDERS_TARGET_PREFIX),
-  );
-
-  if (providerRoots.length === 0) {
-    return { noOp: true, reason: 'no providers/* assetRoots declared', items: [] };
+  if (assetRoots.length === 0) {
+    return { noOp: true, reason: 'no assetRoots declared', items: [] };
   }
 
-  const recipesRaw = await fs.readFile(recipesPath, 'utf8');
-  const recipesDoc = JSON.parse(recipesRaw);
-  const recipesList = Array.isArray(recipesDoc.recipes) ? recipesDoc.recipes : [];
-  const recipesByName = new Map(recipesList.map((recipe) => [recipe.name, recipe]));
+  let recipesByName = new Map();
+  try {
+    const recipesRaw = await fs.readFile(recipesPath, 'utf8');
+    const recipesDoc = JSON.parse(recipesRaw);
+    const recipesList = Array.isArray(recipesDoc.recipes) ? recipesDoc.recipes : [];
+    recipesByName = new Map(recipesList.map((recipe) => [recipe.name, recipe]));
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      throw err;
+    }
+  }
 
-  const items = providerRoots.map((assetRoot) => {
-    const subdir = assetRoot.target.slice(PROVIDERS_TARGET_PREFIX.length);
-    assertSafeSingleSegment(subdir, `provider subdir for "${assetRoot.name}"`);
+  const items = [];
+  for (const assetRoot of assetRoots) {
+    const targetRelPath = normalizeSafeRelativeTarget(
+      assetRoot?.target,
+      `assetRoot target for "${assetRoot?.name ?? 'unknown'}"`,
+    );
+
+    if (targetRelPath.startsWith(PROVIDERS_TARGET_PREFIX)) {
+      const subdir = targetRelPath.slice(PROVIDERS_TARGET_PREFIX.length);
+      assertSafeSingleSegment(subdir, `provider subdir for "${assetRoot.name}"`);
+
+      const recipe = recipesByName.get(assetRoot.name);
+      if (!recipe) {
+        throw new Error(`Missing recipe "${assetRoot.name}" in ${recipesPath}`);
+      }
+      items.push({
+        type: 'provider',
+        assetRoot,
+        targetRelPath,
+        subdir,
+        recipe,
+      });
+      continue;
+    }
 
     const recipe = recipesByName.get(assetRoot.name);
-    if (!recipe) {
-      throw new Error(`Missing recipe "${assetRoot.name}" in ${recipesPath}`);
+    const isAnalyzerRoot = (
+      targetRelPath === ANALYZER_TARGET
+      || recipe?.kind === 'command-analyzer'
+    );
+    if (isAnalyzerRoot) {
+      const requiredFile = assetRoot.requiredFile || DEFAULT_ANALYZER_BINARY;
+      assertSafeSingleSegment(requiredFile, `analyzer requiredFile for "${assetRoot.name}"`);
+      const repoRelDir = typeof recipe?.repositoryPath === 'string' && recipe.repositoryPath.trim().length > 0
+        ? normalizeSafeRelativeTarget(recipe.repositoryPath, `repositoryPath for "${assetRoot.name}"`)
+        : `tools/${toolId}/analyzer`;
+      const manifestRelPath = `${repoRelDir}/Cargo.toml`;
+      const resolvedRecipe = recipe || {
+        name: assetRoot.name || 'command-analyzer-root',
+        kind: 'command-analyzer',
+        repositoryPath: repoRelDir,
+        requiredFiles: [{ path: requiredFile }],
+      };
+      items.push({
+        type: 'command-analyzer',
+        assetRoot,
+        targetRelPath,
+        requiredFile,
+        manifestRelPath,
+        recipe: resolvedRecipe,
+      });
+      continue;
     }
-    return { assetRoot, subdir, recipe };
-  });
+
+    throw new Error(`Unsupported assetRoot target "${assetRoot.target}" for "${assetRoot.name}"`);
+  }
 
   return { noOp: false, items };
 }
@@ -286,13 +355,14 @@ export async function downloadVerifiedInput({
   }
 }
 
-function runCommand(command, args, { cwd, env, timeoutMs = EXTRACT_TIMEOUT_MS } = {}) {
+export function runCommand(command, args, { cwd, env, input, timeoutMs = EXTRACT_TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
+    const hasInput = input !== undefined;
     const child = spawn(command, args, {
       cwd,
       env,
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [hasInput ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
 
     let stdout = '';
@@ -314,6 +384,13 @@ function runCommand(command, args, { cwd, env, timeoutMs = EXTRACT_TIMEOUT_MS } 
     child.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
+
+    if (hasInput && child.stdin) {
+      child.stdin.on('error', () => {
+        // Ignore EPIPE when the child exits before consuming all stdin bytes.
+      });
+      child.stdin.end(input);
+    }
 
     child.on('error', (err) => {
       if (timer) clearTimeout(timer);
@@ -558,6 +635,9 @@ export async function verifyRequiredFiles(stagingDir, recipe) {
     const needSha = typeof spec.sha256 === 'string' && spec.sha256.length > 0;
     const needSize = typeof spec.size === 'number';
     if (!needSha && !needSize) {
+      if (stat.size <= 0) {
+        throw new Error(`Required file "${spec.path}" is empty for recipe "${recipe.name}"`);
+      }
       continue;
     }
 
@@ -669,6 +749,229 @@ export async function probeProvider(stagingDir, recipe, {
   }
 }
 
+export function buildAnalyzerProbeSpec(stagingDir, requiredFile = DEFAULT_ANALYZER_BINARY) {
+  return {
+    command: resolveSafeSubpath(stagingDir, requiredFile, 'analyzer probe binary'),
+    args: [],
+    input: `${JSON.stringify({ command: 'git status', shell: 'bash', workdir: '.' })}\n`,
+  };
+}
+
+export async function buildCommandAnalyzer({
+  repoDir,
+  manifestRelPath,
+  requiredFile = DEFAULT_ANALYZER_BINARY,
+  stagingDir,
+  runCommandImpl = runCommand,
+  logger = console.log,
+}) {
+  const cargoToml = resolveSafeSubpath(repoDir, manifestRelPath, 'analyzer Cargo.toml');
+  if (!(await fileExists(cargoToml))) {
+    throw new Error(`Missing analyzer Cargo.toml at "${cargoToml}"`);
+  }
+
+  const tempTargetDir = await fs.mkdtemp(path.join(os.tmpdir(), 'prepare-analyzer-target-'));
+  try {
+    logger(`[prepare-tool-assets] building command-analyzer from ${manifestRelPath}`);
+    const buildResult = await runCommandImpl(
+      'cargo',
+      ['build', '--release', '--locked', '--manifest-path', cargoToml, '--target-dir', tempTargetDir],
+      { cwd: repoDir, timeoutMs: BUILD_TIMEOUT_MS },
+    );
+
+    if (buildResult.timedOut) {
+      throw new Error(`cargo build timed out for "${manifestRelPath}"`);
+    }
+    if (buildResult.code !== 0) {
+      throw new Error(
+        `cargo build failed for "${manifestRelPath}" (exit ${buildResult.code}): ${buildResult.stderr || buildResult.stdout}`,
+      );
+    }
+
+    const builtBinary = resolveSafeSubpath(
+      path.join(tempTargetDir, 'release'),
+      requiredFile,
+      'compiled analyzer binary',
+    );
+    let stat;
+    try {
+      stat = await fs.stat(builtBinary);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        throw new Error(`Compiled analyzer binary not found at "${builtBinary}"`);
+      }
+      throw err;
+    }
+    if (!stat.isFile() || stat.size <= 0) {
+      throw new Error(`Compiled analyzer binary is invalid or empty: "${builtBinary}"`);
+    }
+
+    const stagedBinary = resolveSafeSubpath(stagingDir, requiredFile, 'staged analyzer binary');
+    await copyFileEnsuringParent(builtBinary, stagedBinary);
+    return { stagedBinary, size: stat.size };
+  } finally {
+    await fs.rm(tempTargetDir, { recursive: true, force: true });
+  }
+}
+
+export async function probeCommandAnalyzer(stagingDir, recipe, {
+  requiredFile = DEFAULT_ANALYZER_BINARY,
+  platform = process.platform,
+  runCommandImpl = runCommand,
+  logger = console.log,
+} = {}) {
+  if (platform !== 'win32') {
+    logger(`[prepare-tool-assets] skipping Windows analyzer probe on ${platform}: ${recipe.name}`);
+    return { skipped: true, stdout: '', stderr: '', response: null };
+  }
+
+  const spec = buildAnalyzerProbeSpec(stagingDir, requiredFile);
+  const result = await runCommandImpl(spec.command, spec.args, {
+    cwd: stagingDir,
+    input: spec.input,
+    timeoutMs: PROBE_TIMEOUT_MS,
+  });
+
+  if (result.timedOut) {
+    throw new Error(`Analyzer probe timed out for "${recipe.name}"`);
+  }
+  if (result.code !== 0) {
+    throw new Error(
+      `Analyzer probe failed for "${recipe.name}" (exit ${result.code}): stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`,
+    );
+  }
+
+  const trimmed = (result.stdout || '').trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (err) {
+    throw new Error(
+      `Analyzer probe returned invalid JSON for "${recipe.name}": ${err.message}; stdout=${JSON.stringify(result.stdout)}`,
+    );
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Analyzer probe returned non-object JSON for "${recipe.name}"`);
+  }
+  if (parsed.version !== 1) {
+    throw new Error(`Analyzer probe unexpected protocol version for "${recipe.name}": ${JSON.stringify(parsed.version)}`);
+  }
+  if (parsed.shell !== 'bash') {
+    throw new Error(`Analyzer probe unexpected shell for "${recipe.name}": ${JSON.stringify(parsed.shell)}`);
+  }
+  if (!VALID_ANALYZER_CLASSIFICATIONS.has(parsed.classification)) {
+    throw new Error(
+      `Analyzer probe unexpected classification for "${recipe.name}": ${JSON.stringify(parsed.classification)}`,
+    );
+  }
+
+  logger(`[prepare-tool-assets] probe passed: ${recipe.name} (classification=${parsed.classification})`);
+  return { skipped: false, stdout: result.stdout, stderr: result.stderr, response: parsed };
+}
+
+async function prepareProviderAsset({
+  item,
+  cacheDir,
+  stagingDir,
+  skipProbe,
+  fetchImpl,
+  extractZipImpl,
+  extractPortableGitBashImpl,
+  probeProviderImpl,
+  runCommandImpl,
+  platform,
+  logger,
+}) {
+  const { assetRoot, recipe } = item;
+  const inputs = Array.isArray(recipe.inputs) ? recipe.inputs : [];
+  if (inputs.length === 0) {
+    throw new Error(`Recipe "${recipe.name}" declares no downloadable inputs`);
+  }
+
+  const downloadedInputs = [];
+  for (const input of inputs) {
+    const downloaded = await downloadVerifiedInput({ input, cacheDir, fetchImpl, logger });
+    downloadedInputs.push({ input, ...downloaded });
+  }
+
+  await assembleRecipe({
+    recipe,
+    downloadedInputs,
+    stagingDir,
+    extractZipImpl,
+    extractPortableGitBashImpl,
+  });
+
+  await fs.writeFile(
+    path.join(stagingDir, 'THIRD_PARTY_NOTICES.md'),
+    renderThirdPartyNotices(recipe),
+    'utf8',
+  );
+
+  await verifyRequiredFiles(stagingDir, recipe);
+
+  if (assetRoot.requiredFile) {
+    const expectedPath = resolveSafeSubpath(stagingDir, assetRoot.requiredFile, 'toolpack requiredFile');
+    if (!(await fileExists(expectedPath))) {
+      throw new Error(
+        `Missing toolpack requiredFile "${assetRoot.requiredFile}" for "${recipe.name}"`,
+      );
+    }
+  }
+
+  if (!skipProbe) {
+    await probeProviderImpl(stagingDir, recipe, { platform, runCommandImpl, logger });
+  } else {
+    logger(`[prepare-tool-assets] probe skipped (--skip-probe): ${recipe.name}`);
+  }
+}
+
+async function prepareAnalyzerAsset({
+  item,
+  repoDir,
+  stagingDir,
+  skipProbe,
+  buildCommandAnalyzerImpl,
+  probeCommandAnalyzerImpl,
+  runCommandImpl,
+  platform,
+  logger,
+}) {
+  const { assetRoot, recipe, manifestRelPath, requiredFile } = item;
+
+  await buildCommandAnalyzerImpl({
+    repoDir,
+    manifestRelPath,
+    requiredFile,
+    stagingDir,
+    runCommandImpl,
+    logger,
+  });
+
+  await verifyRequiredFiles(stagingDir, recipe);
+
+  if (assetRoot.requiredFile) {
+    const expectedPath = resolveSafeSubpath(stagingDir, assetRoot.requiredFile, 'toolpack requiredFile');
+    if (!(await fileExists(expectedPath))) {
+      throw new Error(
+        `Missing toolpack requiredFile "${assetRoot.requiredFile}" for "${recipe.name}"`,
+      );
+    }
+  }
+
+  if (!skipProbe) {
+    await probeCommandAnalyzerImpl(stagingDir, recipe, {
+      requiredFile,
+      platform,
+      runCommandImpl,
+      logger,
+    });
+  } else {
+    logger(`[prepare-tool-assets] probe skipped (--skip-probe): ${recipe.name}`);
+  }
+}
+
 export async function prepareToolAssets({
   repoDir = DEFAULT_REPO_DIR,
   toolId,
@@ -680,10 +983,13 @@ export async function prepareToolAssets({
   extractZipImpl = extractZip,
   extractPortableGitBashImpl = extractPortableGitBash,
   probeProviderImpl = probeProvider,
+  buildCommandAnalyzerImpl = buildCommandAnalyzer,
+  probeCommandAnalyzerImpl = probeCommandAnalyzer,
+  runCommandImpl = runCommand,
   platform = process.platform,
   logger = console.log,
 }) {
-  const plan = await loadProviderAssetPlan({ repoDir, toolId, recipesPath });
+  const plan = await loadToolAssetPlan({ repoDir, toolId, recipesPath });
   if (plan.noOp) {
     logger(`[prepare-tool-assets] no-op for tool "${toolId}" (${plan.reason}); skipping.`);
     return { noOp: true, reason: plan.reason, prepared: [] };
@@ -693,59 +999,56 @@ export async function prepareToolAssets({
   await fs.mkdir(cacheDir, { recursive: true });
 
   const prepared = [];
-  for (const { assetRoot, subdir, recipe } of plan.items) {
-    const inputs = Array.isArray(recipe.inputs) ? recipe.inputs : [];
-    if (inputs.length === 0) {
-      throw new Error(`Recipe "${recipe.name}" declares no downloadable inputs`);
-    }
+  for (const item of plan.items) {
+    const targetDir = resolveSafeSubpath(outDir, item.targetRelPath, `overlay target "${item.targetRelPath}"`);
+    const targetParentDir = path.dirname(targetDir);
+    await fs.mkdir(targetParentDir, { recursive: true });
 
-    const downloadedInputs = [];
-    for (const input of inputs) {
-      const downloaded = await downloadVerifiedInput({ input, cacheDir, fetchImpl, logger });
-      downloadedInputs.push({ input, ...downloaded });
-    }
-
-    const stagingName = `.staging-${subdir}-${process.pid}-${randomBytes(4).toString('hex')}`;
-    const stagingDir = path.join(outDir, stagingName);
-    const targetDir = path.join(outDir, subdir);
+    const safeLabel = item.targetRelPath.replace(/[^a-zA-Z0-9_-]/g, '-');
+    const stagingName = `.staging-${safeLabel}-${process.pid}-${randomBytes(4).toString('hex')}`;
+    const stagingDir = path.join(targetParentDir, stagingName);
     await fs.mkdir(stagingDir, { recursive: true });
 
     try {
-      await assembleRecipe({
-        recipe,
-        downloadedInputs,
-        stagingDir,
-        extractZipImpl,
-        extractPortableGitBashImpl,
-      });
-
-      await fs.writeFile(
-        path.join(stagingDir, 'THIRD_PARTY_NOTICES.md'),
-        renderThirdPartyNotices(recipe),
-        'utf8',
-      );
-
-      await verifyRequiredFiles(stagingDir, recipe);
-
-      if (assetRoot.requiredFile) {
-        const expectedPath = resolveSafeSubpath(stagingDir, assetRoot.requiredFile, 'toolpack requiredFile');
-        if (!(await fileExists(expectedPath))) {
-          throw new Error(
-            `Missing toolpack requiredFile "${assetRoot.requiredFile}" for "${recipe.name}"`,
-          );
-        }
-      }
-
-      if (!skipProbe) {
-        await probeProviderImpl(stagingDir, recipe, { platform, logger });
+      if (item.type === 'provider') {
+        await prepareProviderAsset({
+          item,
+          cacheDir,
+          stagingDir,
+          skipProbe,
+          fetchImpl,
+          extractZipImpl,
+          extractPortableGitBashImpl,
+          probeProviderImpl,
+          runCommandImpl,
+          platform,
+          logger,
+        });
+      } else if (item.type === 'command-analyzer') {
+        await prepareAnalyzerAsset({
+          item,
+          repoDir,
+          stagingDir,
+          skipProbe,
+          buildCommandAnalyzerImpl,
+          probeCommandAnalyzerImpl,
+          runCommandImpl,
+          platform,
+          logger,
+        });
       } else {
-        logger(`[prepare-tool-assets] probe skipped (--skip-probe): ${recipe.name}`);
+        throw new Error(`Unsupported asset plan item type "${item.type}"`);
       }
 
       await fs.rm(targetDir, { recursive: true, force: true });
       await fs.rename(stagingDir, targetDir);
-      logger(`[prepare-tool-assets] prepared ${recipe.name} -> ${targetDir}`);
-      prepared.push({ name: recipe.name, subdir, targetDir });
+      logger(`[prepare-tool-assets] prepared ${item.recipe.name} -> ${targetDir}`);
+      prepared.push({
+        name: item.recipe.name,
+        type: item.type,
+        targetRelPath: item.targetRelPath,
+        targetDir,
+      });
     } finally {
       await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
     }

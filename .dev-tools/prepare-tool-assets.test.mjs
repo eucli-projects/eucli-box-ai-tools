@@ -11,11 +11,14 @@ import { promisify } from 'node:util';
 
 import {
   assembleRecipe,
+  buildAnalyzerProbeSpec,
+  buildCommandAnalyzer,
   buildProbeSpec,
   downloadVerifiedInput,
-  loadProviderAssetPlan,
+  loadToolAssetPlan,
   parseArgs,
   prepareToolAssets,
+  probeCommandAnalyzer,
   probeProvider,
   renderThirdPartyNotices,
   verifyRequiredFiles,
@@ -25,6 +28,8 @@ const execFileAsync = promisify(execFile);
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, '..');
 const SCRIPT_PATH = path.join(THIS_DIR, 'prepare-tool-assets.mjs');
+const RECIPES_PATH = path.join(THIS_DIR, 'recipes.json');
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 function sha256Hex(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
@@ -151,15 +156,72 @@ async function withTempDir(prefix, fn) {
   }
 }
 
+test('recipes.json schema validates every sha256 in inputs[] and requiredFiles[] as 64-char lowercase hex', async () => {
+  const raw = await fs.readFile(RECIPES_PATH, 'utf8');
+  const doc = JSON.parse(raw);
+
+  assert.equal(doc.schemaVersion, 1);
+  assert.ok(Array.isArray(doc.recipes) && doc.recipes.length > 0, 'recipes must be a non-empty array');
+
+  let checkedShaCount = 0;
+  for (const recipe of doc.recipes) {
+    assert.equal(typeof recipe.name, 'string');
+    assert.ok(recipe.name.length > 0);
+
+    if (Array.isArray(recipe.inputs)) {
+      for (const input of recipe.inputs) {
+        assert.equal(
+          typeof input.sha256,
+          'string',
+          `recipe "${recipe.name}" input "${input.name}" must define sha256`,
+        );
+        assert.match(
+          input.sha256,
+          SHA256_HEX_RE,
+          `recipe "${recipe.name}" input "${input.name}" sha256 must be 64-char lowercase hex`,
+        );
+        checkedShaCount += 1;
+      }
+    }
+
+    if (Array.isArray(recipe.requiredFiles)) {
+      for (const spec of recipe.requiredFiles) {
+        if (recipe.kind !== 'command-analyzer') {
+          assert.equal(
+            typeof spec.sha256,
+            'string',
+            `recipe "${recipe.name}" requiredFile "${spec.path}" must define sha256`,
+          );
+        }
+        if (spec.sha256 !== undefined) {
+          assert.equal(
+            typeof spec.sha256,
+            'string',
+            `recipe "${recipe.name}" requiredFile "${spec.path}" sha256 must be a string`,
+          );
+          assert.match(
+            spec.sha256,
+            SHA256_HEX_RE,
+            `recipe "${recipe.name}" requiredFile "${spec.path}" sha256 must be 64-char lowercase hex`,
+          );
+          checkedShaCount += 1;
+        }
+      }
+    }
+  }
+
+  assert.ok(checkedShaCount >= 8, `expected at least 8 validated sha256 digests, got ${checkedShaCount}`);
+});
+
 test('parseArgs validates required flags and parses optional flags', () => {
   const parsed = parseArgs([
     '--id', 'shell_command',
-    '--out-dir', 'dist/providers',
+    '--out-dir', 'dist/overlay',
     '--cache-dir', 'tmp/cache',
     '--skip-probe',
   ]);
   assert.equal(parsed.id, 'shell_command');
-  assert.equal(parsed.outDir, path.resolve('dist/providers'));
+  assert.equal(parsed.outDir, path.resolve('dist/overlay'));
   assert.equal(parsed.cacheDir, path.resolve('tmp/cache'));
   assert.equal(parsed.skipProbe, true);
 
@@ -168,21 +230,23 @@ test('parseArgs validates required flags and parses optional flags', () => {
   assert.throws(() => parseArgs(['--id', '../evil', '--out-dir', 'dist']), /invalid tool id/i);
 });
 
-test('no-op exit 0 for tools without external provider recipes (file_reader and ai-image)', async () => {
+test('no-op exit 0 for tools without assetRoots (web_search, file_reader, and ai-image)', async () => {
   await withTempDir('prepare-assets-noop-', async (tmpDir) => {
-    const outDir = path.join(tmpDir, 'providers');
+    const outDir = path.join(tmpDir, 'overlay');
 
-    // file_reader has no toolpack.json at all
-    const fileReaderRun = await execFileAsync(process.execPath, [
-      SCRIPT_PATH,
-      '--id', 'file_reader',
-      '--out-dir', outDir,
-    ]);
-    assert.match(fileReaderRun.stdout, /file_reader/);
-    assert.match(fileReaderRun.stdout, /no-op|skipping/i);
+    // web_search and file_reader have no toolpack.json
+    for (const toolId of ['web_search', 'file_reader']) {
+      const run = await execFileAsync(process.execPath, [
+        SCRIPT_PATH,
+        '--id', toolId,
+        '--out-dir', outDir,
+      ]);
+      assert.match(run.stdout, new RegExp(toolId));
+      assert.match(run.stdout, /no-op|skipping/i);
+    }
 
     // ai-image has toolpack.json with empty assetRoots
-    const aiImagePlan = await loadProviderAssetPlan({
+    const aiImagePlan = await loadToolAssetPlan({
       repoDir: REPO_ROOT,
       toolId: 'ai-image',
     });
@@ -311,7 +375,7 @@ test('downloadVerifiedInput verifies exact size and sha256, reuses valid cache, 
   );
 });
 
-test('single-zip assembly + requiredFiles SHA-256 verification + THIRD_PARTY_NOTICES.md via local mock HTTP server (--skip-probe)', async () => {
+test('single-zip provider overlay assembly writes <outDir>/providers/<subdir>, verifies SHA-256, and writes THIRD_PARTY_NOTICES.md', async () => {
   const nuExeBytes = Buffer.from('FAKE-NUSHELL-BINARY-PAYLOAD-0.115.0');
   const nuZip = createZipBuffer([
     { name: 'nu.exe', content: nuExeBytes },
@@ -325,7 +389,7 @@ test('single-zip assembly + requiredFiles SHA-256 verification + THIRD_PARTY_NOT
     async ({ baseUrl }) => {
       await withTempDir('prepare-assets-e2e-', async (tmpDir) => {
         const fakeRepo = path.join(tmpDir, 'repo');
-        const outDir = path.join(tmpDir, 'out-providers');
+        const outDir = path.join(tmpDir, 'out-overlay');
         const cacheDir = path.join(tmpDir, 'cache');
 
         await fs.mkdir(path.join(fakeRepo, 'tools', 'demo_shell'), { recursive: true });
@@ -339,11 +403,6 @@ test('single-zip assembly + requiredFiles SHA-256 verification + THIRD_PARTY_NOT
                 name: 'nushell-root',
                 target: 'providers/nushell',
                 requiredFile: 'nu.exe',
-              },
-              {
-                name: 'analyzer-root',
-                target: 'analyzer',
-                requiredFile: 'command-analyzer.exe',
               },
             ],
           }, null, 2),
@@ -378,9 +437,9 @@ test('single-zip assembly + requiredFiles SHA-256 verification + THIRD_PARTY_NOT
           JSON.stringify({ schemaVersion: 1, platform: 'windows-x64', recipes: [recipe] }, null, 2),
         );
 
-        // Pre-seed a stale file in outDir/nushell to ensure stale subdir is replaced cleanly.
-        await fs.mkdir(path.join(outDir, 'nushell'), { recursive: true });
-        await fs.writeFile(path.join(outDir, 'nushell', 'stale.txt'), 'old');
+        // Pre-seed a stale file in outDir/providers/nushell to ensure stale subdir is replaced cleanly.
+        await fs.mkdir(path.join(outDir, 'providers', 'nushell'), { recursive: true });
+        await fs.writeFile(path.join(outDir, 'providers', 'nushell', 'stale.txt'), 'old');
 
         // Run via CLI subprocess with --skip-probe
         const result = await execFileAsync(process.execPath, [
@@ -393,7 +452,7 @@ test('single-zip assembly + requiredFiles SHA-256 verification + THIRD_PARTY_NOT
         ]);
         assert.match(result.stdout, /nushell-root/);
 
-        const assembledDir = path.join(outDir, 'nushell');
+        const assembledDir = path.join(outDir, 'providers', 'nushell');
         assert.deepEqual(await fs.readFile(path.join(assembledDir, 'nu.exe')), nuExeBytes);
         await assert.rejects(() => fs.stat(path.join(assembledDir, 'stale.txt')), { code: 'ENOENT' });
 
@@ -434,10 +493,239 @@ test('single-zip assembly + requiredFiles SHA-256 verification + THIRD_PARTY_NOT
           }),
           /sha-?256 mismatch/i,
         );
-        await assert.rejects(() => fs.stat(path.join(outDirBad, 'nushell')), { code: 'ENOENT' });
+        await assert.rejects(() => fs.stat(path.join(outDirBad, 'providers', 'nushell')), { code: 'ENOENT' });
       });
     },
   );
+});
+
+test('command-analyzer overlay builds with cargo --release --locked, copies to <outDir>/analyzer/command-analyzer.exe, and runs stdin/stdout JSON probe', async () => {
+  const fakeAnalyzerBytes = Buffer.from('FAKE-COMMAND-ANALYZER-PE-BINARY');
+
+  await withTempDir('prepare-assets-analyzer-', async (tmpDir) => {
+    const fakeRepo = path.join(tmpDir, 'repo');
+    const outDir = path.join(tmpDir, 'out-overlay');
+    const cacheDir = path.join(tmpDir, 'cache');
+    const analyzerSrcDir = path.join(fakeRepo, 'tools', 'demo_shell', 'analyzer');
+    await fs.mkdir(analyzerSrcDir, { recursive: true });
+    await fs.mkdir(path.join(fakeRepo, '.dev-tools'), { recursive: true });
+
+    const cargoTomlPath = path.join(analyzerSrcDir, 'Cargo.toml');
+    await fs.writeFile(cargoTomlPath, '[package]\nname = "command-analyzer"\nversion = "0.1.0"\n');
+
+    await fs.writeFile(
+      path.join(fakeRepo, 'tools', 'demo_shell', 'toolpack.json'),
+      JSON.stringify({
+        assetRoots: [
+          {
+            name: 'command-analyzer-root',
+            target: 'analyzer',
+            requiredFile: 'command-analyzer.exe',
+            requiredInPackage: true,
+          },
+        ],
+      }, null, 2),
+    );
+
+    await fs.writeFile(
+      path.join(fakeRepo, '.dev-tools', 'recipes.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        platform: 'windows-x64',
+        recipes: [
+          {
+            name: 'command-analyzer-root',
+            kind: 'command-analyzer',
+            version: '0.1.0',
+            repositoryPath: 'tools/demo_shell/analyzer',
+            requiredFiles: [{ path: 'command-analyzer.exe' }],
+          },
+        ],
+      }, null, 2),
+    );
+
+    const invocations = [];
+    const mockRunCommand = async (cmd, args, opts = {}) => {
+      invocations.push({ cmd, args, opts });
+      if (cmd === 'cargo') {
+        assert.equal(args[0], 'build');
+        assert.equal(args[1], '--release');
+        assert.equal(args[2], '--locked');
+        assert.equal(args[3], '--manifest-path');
+        assert.equal(args[4], cargoTomlPath);
+        assert.equal(args[5], '--target-dir');
+        const targetDir = args[6];
+        await fs.mkdir(path.join(targetDir, 'release'), { recursive: true });
+        await fs.writeFile(path.join(targetDir, 'release', 'command-analyzer.exe'), fakeAnalyzerBytes);
+        return { code: 0, signal: null, stdout: 'Finished release', stderr: '', timedOut: false };
+      }
+
+      // Probe invocation against staged command-analyzer.exe
+      assert.ok(cmd.endsWith('command-analyzer.exe'));
+      const req = JSON.parse(opts.input);
+      assert.equal(req.command, 'git status');
+      assert.equal(req.shell, 'bash');
+      assert.equal(req.workdir, '.');
+      return {
+        code: 0,
+        signal: null,
+        stdout: `${JSON.stringify({
+          version: 1,
+          shell: 'bash',
+          classification: 'safe',
+          classificationReasons: [],
+          commandStructure: { commands: [], operators: [], parseError: false },
+          semantics: { dangerous: false },
+          dangerousMatch: null,
+          readOnly: { verified: true, verifiedCommand: 'git status' },
+          impact: { items: [] },
+          reliability: 'high',
+          reasons: [],
+        })}\n`,
+        stderr: '',
+        timedOut: false,
+      };
+    };
+
+    const result = await prepareToolAssets({
+      repoDir: fakeRepo,
+      toolId: 'demo_shell',
+      outDir,
+      cacheDir,
+      platform: 'win32',
+      runCommandImpl: mockRunCommand,
+      logger: () => {},
+    });
+
+    assert.equal(result.noOp, false);
+    assert.equal(result.prepared.length, 1);
+    assert.equal(result.prepared[0].targetRelPath, 'analyzer');
+    assert.equal(invocations.length, 2);
+    assert.equal(invocations[0].cmd, 'cargo');
+    assert.ok(invocations[1].cmd.endsWith('command-analyzer.exe'));
+
+    const publishedBinary = path.join(outDir, 'analyzer', 'command-analyzer.exe');
+    assert.deepEqual(await fs.readFile(publishedBinary), fakeAnalyzerBytes);
+
+    // Non-win32 platform skips analyzer probe cleanly
+    const outDirLinux = path.join(tmpDir, 'out-linux');
+    const linuxCalls = [];
+    await prepareToolAssets({
+      repoDir: fakeRepo,
+      toolId: 'demo_shell',
+      outDir: outDirLinux,
+      cacheDir,
+      platform: 'linux',
+      runCommandImpl: async (cmd, args, opts) => {
+        linuxCalls.push(cmd);
+        return mockRunCommand(cmd, args, opts);
+      },
+      logger: () => {},
+    });
+    assert.deepEqual(linuxCalls, ['cargo']);
+    assert.deepEqual(
+      await fs.readFile(path.join(outDirLinux, 'analyzer', 'command-analyzer.exe')),
+      fakeAnalyzerBytes,
+    );
+
+    // Invalid JSON from probe fails fast and does NOT publish <outDir>/analyzer
+    const outDirBadProbe = path.join(tmpDir, 'out-bad-probe');
+    await assert.rejects(
+      () => prepareToolAssets({
+        repoDir: fakeRepo,
+        toolId: 'demo_shell',
+        outDir: outDirBadProbe,
+        cacheDir,
+        platform: 'win32',
+        runCommandImpl: async (cmd, args, opts) => {
+          if (cmd === 'cargo') {
+            return mockRunCommand(cmd, args, opts);
+          }
+          return { code: 0, signal: null, stdout: 'not-json', stderr: '', timedOut: false };
+        },
+        logger: () => {},
+      }),
+      /invalid json/i,
+    );
+    await assert.rejects(() => fs.stat(path.join(outDirBadProbe, 'analyzer')), { code: 'ENOENT' });
+  });
+});
+
+test('probeCommandAnalyzer validates exit code, protocol version, shell, and classification', async () => {
+  const spec = buildAnalyzerProbeSpec('/stage', 'command-analyzer.exe');
+  assert.equal(spec.command, path.resolve('/stage', 'command-analyzer.exe'));
+  assert.deepEqual(JSON.parse(spec.input), { command: 'git status', shell: 'bash', workdir: '.' });
+
+  await assert.rejects(
+    () => probeCommandAnalyzer('/stage', { name: 'command-analyzer-root' }, {
+      platform: 'win32',
+      logger: () => {},
+      runCommandImpl: async () => ({ code: 1, signal: null, stdout: '', stderr: 'invalid request', timedOut: false }),
+    }),
+    /exit 1/i,
+  );
+
+  await assert.rejects(
+    () => probeCommandAnalyzer('/stage', { name: 'command-analyzer-root' }, {
+      platform: 'win32',
+      logger: () => {},
+      runCommandImpl: async () => ({
+        code: 0,
+        signal: null,
+        stdout: JSON.stringify({ version: 99, shell: 'bash', classification: 'safe' }),
+        stderr: '',
+        timedOut: false,
+      }),
+    }),
+    /protocol version/i,
+  );
+
+  await assert.rejects(
+    () => probeCommandAnalyzer('/stage', { name: 'command-analyzer-root' }, {
+      platform: 'win32',
+      logger: () => {},
+      runCommandImpl: async () => ({
+        code: 0,
+        signal: null,
+        stdout: JSON.stringify({ version: 1, shell: 'bash', classification: 'invalid-level' }),
+        stderr: '',
+        timedOut: false,
+      }),
+    }),
+    /classification/i,
+  );
+});
+
+test('buildCommandAnalyzer fails fast when cargo fails or Cargo.toml is missing', async () => {
+  await withTempDir('prepare-assets-cargo-err-', async (tmpDir) => {
+    const stagingDir = path.join(tmpDir, 'stage');
+    await fs.mkdir(stagingDir, { recursive: true });
+
+    await assert.rejects(
+      () => buildCommandAnalyzer({
+        repoDir: tmpDir,
+        manifestRelPath: 'tools/missing/analyzer/Cargo.toml',
+        stagingDir,
+        logger: () => {},
+      }),
+      /missing analyzer cargo\.toml/i,
+    );
+
+    const cargoDir = path.join(tmpDir, 'tools', 'demo', 'analyzer');
+    await fs.mkdir(cargoDir, { recursive: true });
+    await fs.writeFile(path.join(cargoDir, 'Cargo.toml'), '[package]\nname="x"\n');
+
+    await assert.rejects(
+      () => buildCommandAnalyzer({
+        repoDir: tmpDir,
+        manifestRelPath: 'tools/demo/analyzer/Cargo.toml',
+        stagingDir,
+        logger: () => {},
+        runCommandImpl: async () => ({ code: 101, signal: null, stdout: '', stderr: 'compile error', timedOut: false }),
+      }),
+      /cargo build failed/i,
+    );
+  });
 });
 
 test('verifyRequiredFiles and buildProbeSpec enforce exact specifications', async () => {
@@ -477,18 +765,24 @@ test('verifyRequiredFiles and buildProbeSpec enforce exact specifications', asyn
   });
 });
 
-test('loadProviderAssetPlan resolves real shell_command providers and ignores non-provider analyzer root', async () => {
-  const plan = await loadProviderAssetPlan({
+test('loadToolAssetPlan resolves real shell_command providers and command-analyzer overlay targets', async () => {
+  const plan = await loadToolAssetPlan({
     repoDir: REPO_ROOT,
     toolId: 'shell_command',
   });
   assert.equal(plan.noOp, false);
   assert.deepEqual(
-    plan.items.map((item) => ({ name: item.recipe.name, subdir: item.subdir, kind: item.recipe.kind })),
+    plan.items.map((item) => ({
+      name: item.recipe.name,
+      type: item.type,
+      targetRelPath: item.targetRelPath,
+      kind: item.recipe.kind,
+    })),
     [
-      { name: 'git-bash-root', subdir: 'git-bash', kind: 'git-bash' },
-      { name: 'powershell-root', subdir: 'powershell', kind: 'powershell' },
-      { name: 'nushell-root', subdir: 'nushell', kind: 'nushell' },
+      { name: 'git-bash-root', type: 'provider', targetRelPath: 'providers/git-bash', kind: 'git-bash' },
+      { name: 'powershell-root', type: 'provider', targetRelPath: 'providers/powershell', kind: 'powershell' },
+      { name: 'nushell-root', type: 'provider', targetRelPath: 'providers/nushell', kind: 'nushell' },
+      { name: 'command-analyzer-root', type: 'command-analyzer', targetRelPath: 'analyzer', kind: 'command-analyzer' },
     ],
   );
 });

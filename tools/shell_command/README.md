@@ -69,17 +69,17 @@ data/tool-bodies/shell_command/
 
 ## 构建与资产准备
 
-默认正式发布直接通过 GitHub Actions 工作流 `.github/workflows/release.yml` 完成：工作流在构建前自动调用 `.dev-tools/prepare-tool-assets.mjs`，依据 `toolpack.json` 与 `.dev-tools/recipes.json` 校验下载、组装并实测全部随包 Provider，同时现场构建命令分析器并打包发布。
+默认正式发布直接通过 GitHub Actions 工作流 `.github/workflows/release.yml` 完成：工作流调用 `eucli-projects/eucli-box-release-workflows/.github/workflows/release-box-artifact.yml@main`（对 `shell_command` 自动启用 `setup_rust: true`），在打包前自动运行 `.dev-tools/prepare-tool-assets.mjs`，依据 `toolpack.json` 与 `.dev-tools/recipes.json` 生成完整 staging overlay（下载校验并实测 `providers/*`，同时使用 `cargo build --release --locked` 构建并离线探活 `analyzer/command-analyzer.exe`），再由发布引擎通过 `--overlay-dir` 合并打包发布。
 
-本地需要预先组装随包 Provider 资产时，执行：
+本地需要预先生成完整发布资产叠加层（staging overlay）时，执行：
 
 ```powershell
-node .dev-tools/prepare-tool-assets.mjs --id shell_command --out-dir <tmp-providers>
+node .dev-tools/prepare-tool-assets.mjs --id shell_command --out-dir <tmp-overlay>
 ```
 
-资产入口名称来自 `toolpack.json`，上游来源、精确体积与 SHA-256 校验声明位于 `.dev-tools/recipes.json`。
+命令会在 `<tmp-overlay>` 下直接生成与最终运行包一致的目录结构：`<tmp-overlay>/providers/{git-bash,powershell,nushell}` 与 `<tmp-overlay>/analyzer/command-analyzer.exe`。资产入口声明来自 `toolpack.json`，上游来源、精确体积与 SHA-256 校验声明位于 `.dev-tools/recipes.json`。
 
-命令分析器（`command-analyzer-root`）是工具包的必需组件，缺失时打包直接失败。分析器由 `tools/shell_command/analyzer/build.cmd`（Windows）或 `tools/shell_command/analyzer/build.sh`（Linux）构建（Rust）；正式发布链会自动构建并随包，本地验证也可运行 `eucli-run run eucli-box-ai-tools verify-unit`。分析器源码与构建细节见 `tools/shell_command/analyzer/`。
+命令分析器（`command-analyzer-root`）是工具包的必需组件，缺失时打包直接失败。本地单元测试调试时，也可直接通过 `tools/shell_command/analyzer/build.cmd`（Windows）或 `tools/shell_command/analyzer/build.sh`（Linux）或 `eucli-run run eucli-box-ai-tools verify-unit` 构建开发态分析器。分析器源码与构建细节见 `tools/shell_command/analyzer/`。
 
 打包器只会启用真实打包进运行包的 Provider。
 

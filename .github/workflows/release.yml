@@ -71,11 +71,12 @@ jobs:
     needs: test
     permissions:
       contents: write
-    uses: eucli-projects/release-workflows/.github/workflows/release-box-artifact.yml@main
+    uses: eucli-projects/eucli-box-release-workflows/.github/workflows/release-box-artifact.yml@main
     with:
       kind: tool
       artifact_id: ${{ inputs.artifact_id }}
       prepare_assets_script: '.dev-tools/prepare-tool-assets.mjs'
+      setup_rust: ${{ inputs.artifact_id == 'shell_command' }}
       dry_run: ${{ inputs.dry_run }}
       force: ${{ inputs.force }}
     secrets:
