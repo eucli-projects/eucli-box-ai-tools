@@ -51,6 +51,7 @@ jobs:
       - name: Cache Rust command-analyzer
         uses: Swatinem/rust-cache@v2
         with:
+          shared-key: rust-command-analyzer
           workspaces: |
             tools/shell_command/analyzer -> ../../../.dev-workspace/ca-target
 
