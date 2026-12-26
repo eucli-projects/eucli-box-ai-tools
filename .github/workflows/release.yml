@@ -50,10 +50,19 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.sum
 
       - name: Setup Rust toolchain (shell_command analyzer only)
         if: inputs.artifact_id == 'shell_command'
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust command-analyzer
+        if: inputs.artifact_id == 'shell_command'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-command-analyzer
+          workspaces: |
+            tools/shell_command/analyzer -> ../../../.dev-workspace/ca-target
 
       - name: Build command-analyzer for shell_command tests
         if: inputs.artifact_id == 'shell_command'
