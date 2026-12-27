@@ -8,9 +8,9 @@ import (
 	"io"
 	"os"
 
+	imagereader "eucli-box-ai-tools/tools/image_reader/internal/imagereader"
 	"eucli-box-ai-tools/tools/image_reader/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/image_reader/internal/types"
-	imagereader "eucli-box-ai-tools/tools/image_reader/internal/imagereader"
 )
 
 func main() {

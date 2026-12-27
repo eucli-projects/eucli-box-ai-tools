@@ -24,6 +24,6 @@ which = "7"
 
 [lints.clippy]
 cognitive_complexity = "warn"
-dbg_macro = "warn"
-todo = "warn"
-unimplemented = "warn"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"

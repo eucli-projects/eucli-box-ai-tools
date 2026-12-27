@@ -26,4 +26,4 @@ eucli-run run eucli-box-ai-tools test-analyzer
 
 正式发布由 [`.dev-tools`](../../../.dev-tools/README.md) 中的 `prepare-tool-assets.mjs` 自动执行 `cargo build --release --locked` 编译并离线探活后写入 `analyzer/command-analyzer.exe` 叠加层。
 
-<!-- edm-dep: tools/shell_command/analyzer/Cargo.toml @ f38aeb6280a7 -->
+<!-- edm-dep: tools/shell_command/analyzer/Cargo.toml @ 7f413f43c5f9 -->

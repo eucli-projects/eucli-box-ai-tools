@@ -8,9 +8,9 @@ import (
 	"io"
 	"os"
 
+	subagent "eucli-box-ai-tools/tools/subagent/internal/subagent"
 	"eucli-box-ai-tools/tools/subagent/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/subagent/internal/types"
-	subagent "eucli-box-ai-tools/tools/subagent/internal/subagent"
 )
 
 func main() {

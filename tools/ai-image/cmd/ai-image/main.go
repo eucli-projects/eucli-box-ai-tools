@@ -9,9 +9,9 @@ import (
 	"io"
 	"os"
 
+	aiimage "eucli-box-ai-tools/tools/ai-image/internal/aiimage"
 	"eucli-box-ai-tools/tools/ai-image/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/ai-image/internal/types"
-	aiimage "eucli-box-ai-tools/tools/ai-image/internal/aiimage"
 )
 
 func main() {

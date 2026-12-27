@@ -9,8 +9,8 @@ import (
 	"os"
 
 	"eucli-box-ai-tools/tools/_tool_template/internal/toolcontrol"
-	"eucli-box-ai-tools/tools/_tool_template/internal/types"
 	tooltemplate "eucli-box-ai-tools/tools/_tool_template/internal/tooltemplate"
+	"eucli-box-ai-tools/tools/_tool_template/internal/types"
 )
 
 func main() {

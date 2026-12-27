@@ -63,10 +63,10 @@ func TestParseSearchRequestRejectsNegativeTimeout(t *testing.T) {
 func TestParseSearchRequestAcceptsOptionalFields(t *testing.T) {
 	scope := t.TempDir()
 	request, err := parseSearchRequest(types.ToolExecutionInput{Arguments: map[string]any{
-		"query":      "notes",
-		"scopePath":  scope,
-		"maxResults": 20,
-		"timeoutMs":  5000,
+		"query":       "notes",
+		"scopePath":   scope,
+		"maxResults":  20,
+		"timeoutMs":   5000,
 		"description": "查找笔记",
 	}}, fixtureConfig())
 	if err != nil {

@@ -13,11 +13,11 @@ import (
 )
 
 const (
-	ProtocolVersion     = 1
-	MessageHello        = "hello"
-	MessageReady        = "ready"
-	MessagePing         = "ping"
-	MessagePong         = "pong"
+	ProtocolVersion = 1
+	MessageHello    = "hello"
+	MessageReady    = "ready"
+	MessagePing     = "ping"
+	MessagePong     = "pong"
 	// MessageCapabilityResponse 是运行时能力消息：宿主被动响应工具的索取。
 	MessageCapabilityResponse = "capability_response"
 )
