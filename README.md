@@ -111,4 +111,4 @@ node <eucli-box-release-workflows>/bin/box-release.mjs --core <release-workflows
 
 > 去掉 `--dry-run` 执行真实本地发布时，环境中必须提供 `GITHUB_TOKEN` 与 `INDEX_REPO_TOKEN`。
 
-<!-- edm-dep: eucli-run.json @ d3bc4762cc99 -->
+<!-- edm-dep: eucli-run.json @ 7f413f43c5f9 -->
