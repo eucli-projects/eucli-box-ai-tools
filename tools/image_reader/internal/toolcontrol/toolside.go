@@ -3,12 +3,12 @@ package toolcontrol
 import (
 	"context"
 	"errors"
+	"eucli-box-ai-tools/tools/image_reader/internal/types"
 	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
-	"eucli-box-ai-tools/tools/image_reader/internal/types"
 )
 
 const (

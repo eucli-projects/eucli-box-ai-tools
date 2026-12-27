@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"eucli-box-ai-tools/tools/web_search/internal/types"
 	networkrequest "eucli-box-ai-tools/tools/web_search/internal/networkrequest"
+	"eucli-box-ai-tools/tools/web_search/internal/types"
 )
 
 func Execute(ctx context.Context, input types.ToolExecutionInput) types.ToolExecutionOutput {

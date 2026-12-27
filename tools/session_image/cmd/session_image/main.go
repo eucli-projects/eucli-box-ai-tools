@@ -8,9 +8,9 @@ import (
 	"io"
 	"os"
 
+	sessionimage "eucli-box-ai-tools/tools/session_image/internal/sessionimage"
 	"eucli-box-ai-tools/tools/session_image/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/session_image/internal/types"
-	sessionimage "eucli-box-ai-tools/tools/session_image/internal/sessionimage"
 )
 
 func main() {

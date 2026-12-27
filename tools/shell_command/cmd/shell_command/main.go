@@ -10,9 +10,9 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	shellcommand "eucli-box-ai-tools/tools/shell_command/internal/shellcommand"
 	"eucli-box-ai-tools/tools/shell_command/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/shell_command/internal/types"
-	shellcommand "eucli-box-ai-tools/tools/shell_command/internal/shellcommand"
 )
 
 // outputUpdatePreviewBytes caps the preview text carried by output updates.

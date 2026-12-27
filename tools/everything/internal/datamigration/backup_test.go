@@ -277,12 +277,12 @@ func TestWorkspaceDirIsSiblingOfDataDir(t *testing.T) {
 func TestScopeMatching(t *testing.T) {
 	scope := []string{testCounterScope, path.Join(testStateDir, "stamps")}
 	matches := map[string]bool{
-		testCounterScope:                                        true,
-		testCounterScope + ".bak":                               false,
-		path.Join(testStateDir, "stamps/a.json"):                true,
-		path.Join(testStateDir, "stamps/deep/b.json"):           true,
-		path.Join(testStateDir, "stamps-backup/c.json"):         false,
-		versionFileName:                                         false,
+		testCounterScope:                                true,
+		testCounterScope + ".bak":                       false,
+		path.Join(testStateDir, "stamps/a.json"):        true,
+		path.Join(testStateDir, "stamps/deep/b.json"):   true,
+		path.Join(testStateDir, "stamps-backup/c.json"): false,
+		versionFileName:                                 false,
 	}
 	for pathValue, want := range matches {
 		if got := scopeMatches(scope, pathValue); got != want {

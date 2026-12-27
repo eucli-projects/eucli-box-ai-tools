@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"eucli-box-ai-tools/tools/web_search/internal/types"
 	networkrequest "eucli-box-ai-tools/tools/web_search/internal/networkrequest"
+	"eucli-box-ai-tools/tools/web_search/internal/types"
 )
 
 func callTavily(ctx context.Context, network networkrequest.System, provider ProviderConfig, request searchRequest, input types.ToolExecutionInput) (searchResponse, error) {

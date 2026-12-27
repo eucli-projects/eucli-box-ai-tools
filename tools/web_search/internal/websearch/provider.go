@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"eucli-box-ai-tools/tools/web_search/internal/types"
 	networkrequest "eucli-box-ai-tools/tools/web_search/internal/networkrequest"
+	"eucli-box-ai-tools/tools/web_search/internal/types"
 )
 
 type searchResponse struct {

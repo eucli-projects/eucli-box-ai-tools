@@ -9,9 +9,9 @@ import (
 	"io"
 	"os"
 
+	everything "eucli-box-ai-tools/tools/everything/internal/everything"
 	"eucli-box-ai-tools/tools/everything/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/everything/internal/types"
-	everything "eucli-box-ai-tools/tools/everything/internal/everything"
 )
 
 func main() {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"eucli-box-ai-tools/tools/context7/internal/types"
 	networkrequest "eucli-box-ai-tools/tools/context7/internal/networkrequest"
+	"eucli-box-ai-tools/tools/context7/internal/types"
 )
 
 func Execute(ctx context.Context, input types.ToolExecutionInput) types.ToolExecutionOutput {

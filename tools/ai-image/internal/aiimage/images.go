@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"eucli-box-ai-tools/tools/ai-image/internal/types"
 	networkrequest "eucli-box-ai-tools/tools/ai-image/internal/networkrequest"
+	"eucli-box-ai-tools/tools/ai-image/internal/types"
 )
 
 // 图片与请求体的命名上限：失控的响应不能撑爆内存或会话附件。
@@ -27,16 +27,16 @@ const (
 
 // promptImage 是一张已归一化的输入图片：MIME 与原始字节。
 type promptImage struct {
-	Mime   string
-	Base64 string
+	Mime    string
+	Base64  string
 	DataURL string
-	Bytes  []byte
+	Bytes   []byte
 }
 
 var (
-	embeddedDataURLPattern  = regexp.MustCompile(`(?i)data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=_\-\r\n\t ]+`)
-	embeddedHTTPURLPattern  = regexp.MustCompile(`(?i)https?://[^\s"'<>]+`)
-	bareBase64Pattern       = regexp.MustCompile(`^[A-Za-z0-9+/=_\-\r\n\t ]+$`)
+	embeddedDataURLPattern = regexp.MustCompile(`(?i)data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=_\-\r\n\t ]+`)
+	embeddedHTTPURLPattern = regexp.MustCompile(`(?i)https?://[^\s"'<>]+`)
+	bareBase64Pattern      = regexp.MustCompile(`^[A-Za-z0-9+/=_\-\r\n\t ]+$`)
 )
 
 // normalizeImageInput 把 data URL 或裸 base64 归一为图片字节与 MIME。

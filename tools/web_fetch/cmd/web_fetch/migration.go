@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"eucli-box-ai-tools/tools/web_fetch/internal/datamigration"
 	"eucli-box-ai-tools/tools/web_fetch/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/web_fetch/internal/types"
-	"eucli-box-ai-tools/tools/web_fetch/internal/datamigration"
 )
 
 // migrationRequestKind 是宿主以数据迁移模式唤起工具时的请求种类。

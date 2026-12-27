@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"eucli-box-ai-tools/tools/ai-image/internal/types"
 	networkrequest "eucli-box-ai-tools/tools/ai-image/internal/networkrequest"
+	"eucli-box-ai-tools/tools/ai-image/internal/types"
 )
 
 // runGenerate 执行一次生图：加载配置、解析参考图、按协议请求、回写会话。

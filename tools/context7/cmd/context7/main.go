@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 
+	context7 "eucli-box-ai-tools/tools/context7/internal/context7"
 	"eucli-box-ai-tools/tools/context7/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/context7/internal/types"
-	context7 "eucli-box-ai-tools/tools/context7/internal/context7"
 )
 
 func main() {

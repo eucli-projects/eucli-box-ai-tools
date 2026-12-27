@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 
+	fileeditor "eucli-box-ai-tools/tools/file_editor/internal/fileeditor"
 	"eucli-box-ai-tools/tools/file_editor/internal/toolcontrol"
 	"eucli-box-ai-tools/tools/file_editor/internal/types"
-	fileeditor "eucli-box-ai-tools/tools/file_editor/internal/fileeditor"
 )
 
 func main() {
