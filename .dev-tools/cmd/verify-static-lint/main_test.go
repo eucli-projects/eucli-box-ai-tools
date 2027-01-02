@@ -17,36 +17,33 @@ func TestVerifyStaticLintHelp(t *testing.T) {
 	}
 }
 
-func TestSkipsDevWorkspaceInDiscoverAndGofmt(t *testing.T) {
+func TestSkipsCILogsAndDevWorkspace(t *testing.T) {
 	tmp := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tmp, "go.mod"), []byte("module rootmod\n\ngo 1.24\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tmp, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "ok.go"), []byte("package rootmod\n\nfunc Ok() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	for _, ignored := range []string{".ci-logs", ".dev-workspace"} {
+		dir := filepath.Join(tmp, ignored, "nested")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module fake\n\ngo 1.24\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, ignored, "badfmt.go"), []byte("package bad\nfunc   Bad(){}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	fakeModDir := filepath.Join(tmp, ".dev-workspace", "ca-target", "fake-mod")
-	if err := os.MkdirAll(fakeModDir, 0o755); err != nil {
-		t.Fatal(err)
+	mods := discoverGoModules(tmp)
+	if len(mods) != 1 || filepath.Clean(mods[0].dir) != filepath.Clean(tmp) {
+		t.Fatalf("expected only root module, got %+v", mods)
 	}
-	if err := os.WriteFile(filepath.Join(fakeModDir, "go.mod"), []byte("module fakemod\n\ngo 1.24\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tmp, ".dev-workspace", "unformatted.go"), []byte("package bad\nfunc   x( ){}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(fakeModDir, "bad.go"), []byte("package bad\nfunc   y( ){}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	modules := discoverGoModules(tmp)
-	if len(modules) != 1 || modules[0].dir != tmp {
-		t.Fatalf("expected only root module %q, got %+v", tmp, modules)
-	}
-
 	if err := checkGofmt(tmp); err != nil {
-		t.Fatalf("expected checkGofmt to skip .dev-workspace, got error: %v", err)
+		t.Fatalf("expected checkGofmt to skip .ci-logs and .dev-workspace, got: %v", err)
 	}
 }
 
